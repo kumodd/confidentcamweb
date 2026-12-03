@@ -12,7 +12,6 @@ class AuthService {
 
     init() {
         this.supabase = getSupabase();
-        this._checkQRAuth(); // Check QR auth FIRST before Supabase listener
         this._setupAuthListener();
         return this;
     }
@@ -21,12 +20,12 @@ class AuthService {
         this.supabase.auth.onAuthStateChange((event, session) => {
             console.log('Auth state changed:', event);
 
-            // Don't override QR auth user with null from Supabase
             if (session?.user) {
                 this.currentUser = session.user;
-                this.isQRAuthenticated = false; // Supabase auth takes precedence
-            } else if (!this.isQRAuthenticated) {
+                this.isQRAuthenticated = false;
+            } else {
                 this.currentUser = null;
+                this.isQRAuthenticated = false;
             }
 
             if (this.onAuthStateChange) {
@@ -166,19 +165,13 @@ class AuthService {
     }
 
     async getUser() {
-        // If we have a QR authenticated user, return it immediately
-        if (this.isQRAuthenticated && this.currentUser) {
-            return this.currentUser;
-        }
-
-        // Otherwise check Supabase
         const { data: { user } } = await this.supabase.auth.getUser();
         if (user) {
             this.currentUser = user;
             return user;
         }
 
-        return this.currentUser; // Return whatever we have
+        return this.currentUser;
     }
 
     isAuthenticated() {
@@ -190,40 +183,35 @@ class AuthService {
     // ============================================
 
     async requireAuth() {
-        // Check QR auth first (synchronous, already loaded in init)
-        if (this.isQRAuthenticated && this.currentUser) {
-            console.log('✅ Using QR authentication for:', this.currentUser.id);
-            return true;
-        }
-
-        // Check Supabase session
+        // Require a genuine Supabase Auth session so RLS (auth.uid()) works across all tables
         const session = await this.getSession();
-        if (session) {
+        if (session?.user) {
             this.currentUser = session.user;
+            this.isQRAuthenticated = false;
+            localStorage.removeItem('cc_qr_auth');
             return true;
         }
 
-        // Not authenticated, redirect to login
+        // Clear any legacy localStorage-only QR auth so user re-scans cleanly for a real JWT
+        localStorage.removeItem('cc_qr_auth');
+        this.currentUser = null;
+        this.isQRAuthenticated = false;
+
         console.log('❌ Not authenticated, redirecting to login');
         window.location.href = 'login.html';
         return false;
     }
 
     async redirectIfAuthenticated() {
-        // Check QR auth first
-        if (this.isQRAuthenticated && this.currentUser) {
-            console.log('Already QR authenticated, redirecting to dashboard');
-            window.location.href = 'dashboard.html';
-            return true;
-        }
-
-        // Check Supabase session
         const session = await this.getSession();
-        if (session) {
+        if (session?.user) {
+            this.currentUser = session.user;
+            localStorage.removeItem('cc_qr_auth');
             window.location.href = 'dashboard.html';
             return true;
         }
 
+        localStorage.removeItem('cc_qr_auth');
         return false;
     }
 }

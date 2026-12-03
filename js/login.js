@@ -261,6 +261,17 @@ function setupQRLogin() {
         document.getElementById('qr-loading').classList.add('hidden');
         document.getElementById('qr-expired').classList.remove('hidden');
     };
+
+    qrAuthService.onError = (message) => {
+        console.error('❌ QR login error:', message);
+        const loadingDiv = document.getElementById('qr-loading');
+        document.getElementById('qr-canvas').classList.add('hidden');
+        document.getElementById('qr-status-waiting').classList.add('hidden');
+        document.getElementById('qr-expired').classList.remove('hidden');
+        const expiredMsg = document.querySelector('#qr-expired p');
+        if (expiredMsg) expiredMsg.textContent = message || 'QR login failed. Tap Refresh to try again.';
+        if (loadingDiv) loadingDiv.classList.add('hidden');
+    };
 }
 
 async function initQRCode() {
@@ -279,6 +290,8 @@ async function initQRCode() {
     canvas.classList.add('hidden');
     canvas.innerHTML = ''; // Clear previous QR code
     expiredDiv.classList.add('hidden');
+    const expiredMsg = expiredDiv.querySelector('p');
+    if (expiredMsg) expiredMsg.textContent = 'QR code expired';
     waitingStatus.classList.remove('hidden');
     scannedStatus.classList.add('hidden');
 
